@@ -25,7 +25,9 @@
             <label for="fietstype">Fietstype</label>
             <input type="text" name="fietstype" id="fietstype" required>
             <label for="prijs">Prijs</label>
-            <input type="number" name="prijs" id="prijs" step="0.01" required>
+            <input type="number" name="prijs" id="prijs" step="0.01">
+            <label for="voorraad">voorraad</label>
+            <input type="number" name="voorraad" id="voorraad">
             <input type="submit" id="btn" value="Product toevoegen" name="productToevoegen">
         </form>
         <?php
@@ -33,6 +35,7 @@
                 $productnaam = $_POST['productnaam'];
                 $fietstype = $_POST['fietstype'];
                 $prijs = $_POST['prijs'];
+                $voorraad = $_POST['voorraad'];
 
                 $check_sql = $conn->prepare("SELECT * FROM producten WHERE productnaam = ?");
                 $check_sql->bind_param("s", $productnaam);
@@ -42,8 +45,8 @@
                 if ($check_result->num_rows > 0) {
                     echo "Product already exists";
                 } else {
-                    $sql = $conn->prepare("INSERT INTO producten (productnaam, fietstype, prijs) VALUES (?, ?, ?)");
-                    $sql->bind_param("ssd", $productnaam, $fietstype, $prijs);
+                    $sql = $conn->prepare("INSERT INTO producten (productnaam, fietstype, prijs, voorraad) VALUES (?, ?, ?, ?)");
+                    $sql->bind_param("ssdd", $productnaam, $fietstype, $prijs, $voorraad);
                     if($sql->execute()){
                         echo "Product toegevoegd";
                     } else {
@@ -95,7 +98,7 @@
                 }
             }
         ?>
-        <h1>Product voorraad aanpassen</h1>
+        <h1>Product prijs aanpassen</h1>
         <form action="productToevoegen.php" method="POST">
             <label for="product_id">Productnaam</label>
             <input list="suggestions" type="text" name="product_id" id="product_id" required>

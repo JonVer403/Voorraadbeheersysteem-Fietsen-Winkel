@@ -20,40 +20,61 @@
     <main>
         <h1>Producten weergeven</h1>
         <h3>Filters</h3>
-        <form action="">
+        <form action="productWeergeven.php" method="POST" autocomplete="off">
             <label for="fietstype">Fietstype</label>
-            <input list="fietstypeSuggestions" type="text" name="fietstype" id="fietstype">
-            <datalist id="fietstypeSuggestions">
+        <select name="fietstype" id="fietstype" onchange="document.getElementById('productnaam').value = ''; this.form.submit();">
+            <option value="">Kies fietstype</option>
                 <?php
-                    $sql = "SELECT fietstype FROM producten";
+                $sql = "SELECT DISTINCT fietstype FROM producten";
                     $result = $conn->query($sql);
 
                     if ($result->num_rows > 0) {
                         while($row = $result->fetch_assoc()) {
-                            echo "<option value='" . htmlspecialchars($row['fietstype']) . "'>";
+                        $selectedValue = isset($_POST['fietstype']) ? $_POST['fietstype'] : '';
+                        $type = $row['fietstype'];
+                        $selected = $selectedValue === $type ? ' selected' : '';
+                        echo "<option value='" . htmlspecialchars($type) . "'" . $selected . ">"
+                            . htmlspecialchars($type) . "</option>";
                         }
                     }
                 ?>
-            </datalist>
+            </select>
             <label for="productnaam">Productnaam</label>
-            <input list="productnaamSuggestions" type="text" name="productnaam" id="productnaam">
+            <input list="productnaamSuggestions" type="text" name="productnaam" id="productnaam"
+                   value="<?php echo isset($_POST['productnaam']) ? htmlspecialchars($_POST['productnaam']) : ''; ?>">
             <datalist id="productnaamSuggestions">
                 <?php
-                    $sql = "SELECT productnaam FROM producten";
-                    $result = $conn->query($sql);
+                    $selectedFietstype = isset($_POST['fietstype']) ? trim($_POST['fietstype']) : '';
 
-                    if ($result->num_rows > 0) {
-                        while($row = $result->fetch_assoc()) {
+                    if ($selectedFietstype !== '') {
+                        $productSql = "SELECT DISTINCT productnaam FROM producten WHERE fietstype = ?";
+                        $productStatement = $conn->prepare($productSql);
+                        $productStatement->bind_param("s", $selectedFietstype);
+                        $productStatement->execute();
+                        $productResult = $productStatement->get_result();
+                    } else {
+                        $productResult = $conn->query("SELECT DISTINCT productnaam FROM producten");
+                        $productStatement = null;
+                    }
+
+                    if ($productResult->num_rows > 0) {
+                        while($row = $productResult->fetch_assoc()) {
                             echo "<option value='" . htmlspecialchars($row['productnaam']) . "'>";
                         }
+                    }
+
+                    if ($productStatement !== null) {
+                        $productStatement->close();
                     }
                 ?>
             </datalist>
             <label for="minPrijs">Minimale prijs</label>
-            <input type="number" name="minPrijs" id="minPrijs" step="0.01">
+            <input type="number" name="minPrijs" id="minPrijs" step="0.01"
+                   value="<?php echo isset($_POST['minPrijs']) ? htmlspecialchars($_POST['minPrijs']) : ''; ?>">
             <label for="maxPrijs">Maximale prijs</label>
-            <input type="number" name="maxPrijs" id="maxPrijs" step="0.01">
-            <input type="submit" value="Filteren">
+            <input type="number" name="maxPrijs" id="maxPrijs" step="0.01"
+                   value="<?php echo isset($_POST['maxPrijs']) ? htmlspecialchars($_POST['maxPrijs']) : ''; ?>">
+            <input type="submit">
         </form>
         <table>
             <thead>
@@ -66,8 +87,50 @@
             </thead>
             <tbody>
                 <?php
-                    $sql = "SELECT * FROM producten";
-                    $result = $conn->query($sql);
+                    $conditions = [];
+                    $params = [];
+                    $types = '';
+
+                    $fietstype = isset($_POST['fietstype']) ? trim($_POST['fietstype']) : '';
+                    $productnaam = isset($_POST['productnaam']) ? trim($_POST['productnaam']) : '';
+                    $minPrijs = isset($_POST['minPrijs']) ? trim($_POST['minPrijs']) : '';
+                    $maxPrijs = isset($_POST['maxPrijs']) ? trim($_POST['maxPrijs']) : '';
+
+                    if ($fietstype !== '') {
+                        $conditions[] = 'fietstype LIKE ?';
+                        $params[] = '%' . $fietstype . '%';
+                        $types .= 's';
+                    }
+
+                    if ($productnaam !== '') {
+                        $conditions[] = 'productnaam LIKE ?';
+                        $params[] = '%' . $productnaam . '%';
+                        $types .= 's';
+                    }
+
+                    if ($minPrijs !== '' && is_numeric($minPrijs)) {
+                        $conditions[] = 'prijs >= ?';
+                        $params[] = (float) $minPrijs;
+                        $types .= 'd';
+                    }
+
+                    if ($maxPrijs !== '' && is_numeric($maxPrijs)) {
+                        $conditions[] = 'prijs <= ?';
+                        $params[] = (float) $maxPrijs;
+                        $types .= 'd';
+                    }
+
+                    $sql = 'SELECT * FROM producten';
+                    if (!empty($conditions)) {
+                        $sql .= ' WHERE ' . implode(' AND ', $conditions);
+                    }
+
+                    $statement = $conn->prepare($sql);
+                    if (!empty($params)) {
+                        $statement->bind_param($types, ...$params);
+                    }
+                    $statement->execute();
+                    $result = $statement->get_result();
 
                     if ($result->num_rows > 0) {
                         while($row = $result->fetch_assoc()) {
@@ -81,8 +144,10 @@
                     } else {
                         echo "<tr><td colspan='4'>Geen producten gevonden</td></tr>";
                     }
+                    $statement->close();
                 ?>
             </tbody>
+        </table>
     </main>
 </body>
 </html>
